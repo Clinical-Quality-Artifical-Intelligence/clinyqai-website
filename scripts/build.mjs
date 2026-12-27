@@ -1,4 +1,6 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+
+// Builds the whole site into dist/: the home page from src/home.html, and the four information pages below.
 
 const email = '<a href="mailto:lincoln@clinyqai.com">lincoln@clinyqai.com</a>';
 const address = 'Flat 2 Fenton House, Hickman Street, Newcastle, England, ST5 2AR';
@@ -49,12 +51,53 @@ const pages = [
     <h2>Ongoing improvement</h2><p>Our aim is to use WCAG 2.2 level AA as a practical benchmark when improving the site. We will review reported barriers and update this statement as checks and improvements are made.</p>` },
 ];
 
-const links = pages.map(p => `<a href="/${p.slug}/">${p.title}</a>`).join('');
+const root = new URL('../', import.meta.url);
+const dist = new URL('dist/', root);
+
+// The number after ?v= makes browsers fetch changed styles. Raise it with every change to site.css.
+const styles = '<link rel="stylesheet" href="/tokens.css?v=2"><link rel="stylesheet" href="/site.css?v=2">';
+
+const header = home => `<header class="site-header"><div class="wrap">
+  <a class="brand" href="/"><img src="/clinyqai-logo.jpeg" width="48" height="46" alt="">ClinyQAi</a>
+  <nav class="site-nav" aria-label="Main">${[['solutions', 'What we make'], ['expertise', 'How we can help'], ['responsibility', 'Responsible AI'], ['contact', 'Contact']]
+    .map(([id, label]) => `<a href="${home ? '' : '/'}#${id}">${label}</a>`).join('')}</nav>
+</div></header>`;
+
+const footer = current => `<footer class="site-footer"><div class="wrap">
+  <nav class="footer-nav" aria-label="Website information">${pages.map(p => `<a href="/${p.slug}/"${p.slug === current ? ' aria-current="page"' : ''}>${p.title.replace('&', '&amp;')}</a>`).join('')}</nav>
+  <p class="small">© 2026 ClinyQAi Limited. Company number 17155505. Registered in England and Wales.<br>Registered office: ${address}.</p>
+</div></footer>`;
+
+await rm(dist, { recursive: true, force: true });
+await cp(new URL('public/', root), dist, { recursive: true, filter: source => !/\/\._/.test(source) });
+
+const home = await readFile(new URL('src/home.html', root), 'utf8');
+await writeFile(new URL('index.html', dist), home
+  .replace('<!--styles-->', () => styles).replace('<!--header-->', () => header(true)).replace('<!--footer-->', () => footer('')));
+
 for (const page of pages) {
-  const directory = new URL(`../public/${page.slug}/`, import.meta.url);
+  const directory = new URL(`${page.slug}/`, dist);
+  const title = page.title.replace('&', '&amp;');
   await mkdir(directory, { recursive: true });
   await writeFile(new URL('index.html', directory), `<!doctype html>
-<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10283f"><meta name="description" content="${page.description}"><link rel="canonical" href="https://clinyqai.com/${page.slug}/"><link rel="icon" href="/clinyqai-logo.jpeg" type="image/jpeg"><link rel="stylesheet" href="/legal.css"><title>${page.title} | ClinyQAi Limited</title></head>
-<body><a class="skip" href="#main">Skip to content</a><header><div class="wrap top"><a class="brand" href="/" aria-label="ClinyQAi Limited home"><img src="/clinyqai-logo.jpeg" width="54" height="52" alt=""><span>ClinyQAi<small>LIMITED</small></span></a><a class="back" href="/">Back to the website <span aria-hidden="true">↗</span></a></div></header><main id="main" class="wrap" tabindex="-1"><p class="eyebrow">CLINYQAI LIMITED / WEBSITE INFORMATION</p><h1>${page.title}</h1><p class="updated">Last updated ${updated}</p><nav class="page-nav" aria-label="Website information">${links}</nav><article>${page.body}</article></main><footer><div class="wrap"><p>© 2026 ClinyQAi Limited. Company number 17155505. Registered in England and Wales.</p><p>Registered office: ${address}.</p><nav aria-label="Footer">${links}<a href="/#contact">Contact</a></nav></div></footer></body></html>`);
+<html lang="en-GB">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#10283f">
+<meta name="description" content="${page.description}">
+<link rel="canonical" href="https://clinyqai.com/${page.slug}/"><link rel="icon" href="/clinyqai-logo.jpeg" type="image/jpeg">
+${styles}
+<title>${title} | ClinyQAi Limited</title>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+${header(false)}
+<main id="main" class="wrap" tabindex="-1"><article class="legal">
+<h1>${title}</h1>
+<p class="small">Last updated ${updated}</p>${page.body}
+</article></main>
+${footer(page.slug)}
+</body>
+</html>
+`);
 }
-console.log('Generated four accessible website information pages.');
+console.log('Built the home page and four information pages.');
